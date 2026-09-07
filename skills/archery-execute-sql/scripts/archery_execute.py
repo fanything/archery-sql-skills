@@ -558,6 +558,30 @@ def _validated_statements(sql):
     return statements
 
 
+def _is_archery_use_context_row(row, database, row_number):
+    if row_number != 1 or not isinstance(row, dict):
+        return False
+    if not isinstance(database, str) or not database:
+        return False
+    if (
+        row.get("affected_rows") not in (0, "0")
+        or row.get("errlevel") not in (0, "0")
+    ):
+        return False
+    sql = row.get("sql")
+    if not isinstance(sql, str):
+        return False
+    match = re.fullmatch(
+        r"\s*USE\s+`((?:``|[^`])+)`\s*;?\s*",
+        sql,
+        flags=re.IGNORECASE,
+    )
+    if not match:
+        return False
+    row_database = match.group(1).replace("``", "`")
+    return row_database == database
+
+
 def execution_policy_errors(detail, max_affected_rows_exclusive=MAX_AFFECTED_ROWS_EXCLUSIVE):
     if not 1 <= int(max_affected_rows_exclusive) <= MAX_AFFECTED_ROWS_EXCLUSIVE:
         raise ExecuteError("Affected-row policy limit cannot exceed 50")
@@ -591,12 +615,16 @@ def execution_policy_errors(detail, max_affected_rows_exclusive=MAX_AFFECTED_ROW
             if not isinstance(row, dict) or not isinstance(row.get("sql"), str):
                 errors.append("review row {} has no SQL".format(row_number))
                 continue
+            if _is_archery_use_context_row(row, detail.get("database"), row_number):
+                continue
             try:
                 review_statements.extend(_validated_statements(row["sql"]))
             except SqlPolicyError as error:
                 errors.append("review row {}: {}".format(row_number, error))
-    if workflow_statements is not None and review_statements:
-        if workflow_statements != review_statements:
+    if workflow_statements is not None:
+        if not review_statements:
+            errors.append("workflow review contains no executable SQL")
+        elif workflow_statements != review_statements:
             errors.append("workflow SQL does not match server review SQL")
     return errors
 

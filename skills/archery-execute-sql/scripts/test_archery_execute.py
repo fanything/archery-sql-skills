@@ -216,6 +216,7 @@ class SqlPolicyTests(unittest.TestCase):
             "status": "workflow_review_pass",
             "can_execute": True,
             "is_submitter": False,
+            "database": "app_db",
             "sql": sql,
             "review_rows": [
                 {"sql": sql, "affected_rows": affected_rows, "errlevel": 0}
@@ -322,6 +323,49 @@ class SqlPolicyTests(unittest.TestCase):
         errors = archery_execute.execution_policy_errors(detail, 50)
         self.assertTrue(any("does not match" in error for error in errors), errors)
 
+    def test_accepts_matching_archery_use_context_row(self):
+        detail = self.detail("UPDATE t SET c=1 WHERE id=1;")
+        detail["review_rows"].insert(
+            0,
+            {"sql": "USE `app_db`;", "affected_rows": 0, "errlevel": 0},
+        )
+        self.assertEqual([], archery_execute.execution_policy_errors(detail, 50))
+
+    def test_rejects_untrusted_use_review_rows(self):
+        cases = (
+            {"sql": "USE `other_db`;", "affected_rows": 0, "errlevel": 0},
+            {"sql": "USE app_db;", "affected_rows": 0, "errlevel": 0},
+            {"sql": "USE `app_db`;", "affected_rows": 1, "errlevel": 0},
+            {"sql": "USE `app_db`;", "affected_rows": 0, "errlevel": 1},
+            {
+                "sql": "USE `app_db`; DELETE FROM t WHERE id=1;",
+                "affected_rows": 0,
+                "errlevel": 0,
+            },
+        )
+        for context_row in cases:
+            detail = self.detail("UPDATE t SET c=1 WHERE id=1;")
+            detail["review_rows"].insert(0, context_row)
+            with self.subTest(context_row=context_row):
+                errors = archery_execute.execution_policy_errors(detail, 50)
+                self.assertTrue(
+                    any("only UPDATE and INSERT" in error for error in errors), errors
+                )
+
+    def test_rejects_context_without_reviewed_dml(self):
+        detail = self.detail("UPDATE t SET c=1 WHERE id=1;")
+        detail["review_rows"] = [
+            {"sql": "USE `app_db`;", "affected_rows": 0, "errlevel": 0}
+        ]
+        errors = archery_execute.execution_policy_errors(detail, 50)
+        self.assertTrue(any("no executable SQL" in error for error in errors), errors)
+
+    def test_rejects_use_in_workflow_sql(self):
+        self.assert_blocked(
+            "USE `app_db`; UPDATE t SET c=1 WHERE id=1;",
+            "only UPDATE and INSERT",
+        )
+
 
 class ArcheryExecuteClientTests(unittest.TestCase):
     @classmethod
@@ -351,7 +395,12 @@ class ArcheryExecuteClientTests(unittest.TestCase):
         self.assertEqual(64, len(detail["fingerprint"]))
 
     def test_execute_dispatches_only_after_token_and_fingerprint_match(self):
+        FakeArcheryHandler.workflow["review_rows"].insert(
+            0,
+            {"sql": "USE `app_db`;", "affected_rows": 0, "errlevel": 0},
+        )
         detail = self.client.inspect_workflow(42, max_affected_rows_exclusive=50)
+        self.assertTrue(detail["eligible"])
         result = self.client.execute(
             42,
             detail["fingerprint"],
