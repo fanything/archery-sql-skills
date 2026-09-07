@@ -2,7 +2,7 @@
 set -eu
 
 usage() {
-  echo "Usage: $0 claude|codex|all" >&2
+  echo "Usage: $0 claude|codex|reasonix|all" >&2
   exit 2
 }
 
@@ -27,9 +27,13 @@ case "$1" in
   codex)
     install_into "${CODEX_SKILLS_DIR:-${CODEX_HOME:-$HOME/.codex}/skills}"
     ;;
+  reasonix)
+    install_into "${REASONIX_SKILLS_DIR:-$HOME/.reasonix/skills}"
+    ;;
   all)
     install_into "${CLAUDE_SKILLS_DIR:-$HOME/.claude/skills}"
     install_into "${CODEX_SKILLS_DIR:-${CODEX_HOME:-$HOME/.codex}/skills}"
+    install_into "${REASONIX_SKILLS_DIR:-$HOME/.reasonix/skills}"
     ;;
   *)
     usage

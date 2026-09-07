@@ -1,6 +1,6 @@
 # Archery SQL Skills
 
-面向 Archery v1.8.0 的四个 SQL Agent Skill，适用于 Claude Code 和 Codex：
+面向 Archery v1.8.0 的四个 SQL Agent Skill，适用于 Claude Code、Codex 和 Reasonix：
 
 | Skill | 用途 | 写操作 |
 | --- | --- | --- |
@@ -30,6 +30,12 @@
 
 ```bash
 ./scripts/install.sh codex
+```
+
+安装到 Reasonix：
+
+```bash
+./scripts/install.sh reasonix
 ```
 
 同时安装：
@@ -84,7 +90,7 @@ macOS 可使用隐藏输入脚本，将变量设置到当前登录会话：
 
 ## 使用方式
 
-在 Claude Code 或 Codex 中直接描述目标并点名 Skill，例如：
+在 Claude Code、Codex 或 Reasonix 中直接描述目标并点名 Skill，例如：
 
 ```text
 使用 /archery-query-sql，在 test 实例的 app_db 执行：SELECT 1
